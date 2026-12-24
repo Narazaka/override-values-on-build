@@ -49,11 +49,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             if (!AvatarPathReferenceResolver.IsInAvatar(avatarRoot, directProperty.objectReferenceValue)) return;
 
             // 記録は直接参照と同じ側（Prefabかインスタンス）だけに持つ。記録だけが上書きになると、Prefab側で参照を変えても古い記録が残る
-            if (directProperty.isInstantiatedPrefab && !directProperty.prefabOverride)
-            {
-                if (referenceProperty.prefabOverride) referenceProperty.prefabOverride = false;
-                return;
-            }
+            if (directProperty.isInstantiatedPrefab && !directProperty.prefabOverride) return;
 
             var current = (AvatarPathReference)referenceProperty.boxedValue;
             var latest = AvatarPathReferenceResolver.Create(directProperty.objectReferenceValue);
