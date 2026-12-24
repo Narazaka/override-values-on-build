@@ -1,5 +1,6 @@
 using nadena.dev.ndmf;
 using UnityEditor;
+using UnityEngine;
 using Narazaka.VRChat.OverrideValuesOnBuild.Editor.SerializedHandlers;
 using System.Linq;
 
@@ -45,7 +46,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             {
                 return;
             }
-            if (ov.target == null || !ov.target.transform.IsChildOf(ctx.AvatarRootTransform) || ov.overrideValues == null || ov.overrideValues.Length == 0)
+            if (ov.overrideValues == null || ov.overrideValues.Length == 0)
             {
                 return;
             }
@@ -68,7 +69,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             if (vqtComponentRemover != null)
             {
                 var setting = vqtComponentRemover.componentSettings.FirstOrDefault(s => s.component == ov);
-                var remove =
+                var remove = setting != null &&
 #if UNITY_EDITOR_WIN
                     setting.removeOnPC;
 #else
@@ -80,7 +81,16 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 }
             }
 #endif
-            var so = new SerializedObject(ov.target);
+            var target = AvatarPathReferenceResolver.Resolve(ctx.AvatarRootTransform, ov.target, ov.targetReference);
+            if (!AvatarPathReferenceResolver.IsInAvatar(ctx.AvatarRootTransform, target))
+            {
+                if (ov.targetReference.IsRecorded)
+                {
+                    Debug.LogWarning($"[OverrideValuesOnBuild] {ov.name}: skipped because target not found: {ov.targetReference}");
+                }
+                return;
+            }
+            var so = new SerializedObject(target);
             so.Update();
             foreach (var overrideValue in ov.overrideValues)
             {
@@ -88,7 +98,13 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 if (property == null) continue;
                 if (overrideValue.propertyType == (int)SerializedPropertyType.ObjectReference && string.IsNullOrEmpty(overrideValue.value))
                 {
-                    property.objectReferenceValue = overrideValue.target;
+                    var value = AvatarPathReferenceResolver.Resolve(ctx.AvatarRootTransform, overrideValue.target, overrideValue.targetReference);
+                    if (value == null && overrideValue.targetReference.IsRecorded)
+                    {
+                        Debug.LogWarning($"[OverrideValuesOnBuild] {ov.name}: skipped {overrideValue.propertyPath} because object not found: {overrideValue.targetReference}");
+                        continue;
+                    }
+                    property.objectReferenceValue = value;
                 }
                 else
                 {

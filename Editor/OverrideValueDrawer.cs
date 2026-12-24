@@ -21,7 +21,10 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 position.y += EditorGUIUtility.singleLineHeight + EditorGUIUtility.standardVerticalSpacing;
                 EditorGUI.PropertyField(position, property.FindPropertyRelative(nameof(OverrideValue.value)));
                 position.y += EditorGUIUtility.singleLineHeight + EditorGUIUtility.standardVerticalSpacing;
-                EditorGUI.PropertyField(position, property.FindPropertyRelative(nameof(OverrideValue.target)));
+                var targetReference = property.FindPropertyRelative(nameof(OverrideValue.targetReference));
+                AvatarPathReferenceField.ObjectField(position, property.FindPropertyRelative(nameof(OverrideValue.target)), targetReference, typeof(Object));
+                position.y += EditorGUIUtility.singleLineHeight + EditorGUIUtility.standardVerticalSpacing;
+                EditorGUI.PropertyField(position, targetReference, true);
                 EditorGUI.indentLevel--;
             }
         }

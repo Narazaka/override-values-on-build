@@ -9,6 +9,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
     public class OverrideValuesOnBuildEditor : UnityEditor.Editor
     {
         SerializedProperty targetProperty;
+        SerializedProperty targetReferenceProperty;
         SerializedProperty overrideValuesProperty;
         SerializedObject targetSerializedObject;
 
@@ -19,13 +20,15 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
         void OnEnable()
         {
             targetProperty = serializedObject.FindProperty(nameof(OverrideValuesOnBuild.target));
+            targetReferenceProperty = serializedObject.FindProperty(nameof(OverrideValuesOnBuild.targetReference));
             overrideValuesProperty = serializedObject.FindProperty(nameof(OverrideValuesOnBuild.overrideValues));
         }
 
         public override void OnInspectorGUI()
         {
             serializedObject.UpdateIfRequiredOrScript();
-            EditorGUILayout.PropertyField(targetProperty);
+            var targetObject = AvatarPathReferenceField.ObjectField(EditorGUILayout.GetControlRect(), targetProperty, targetReferenceProperty, typeof(Component));
+            EditorGUILayout.PropertyField(targetReferenceProperty, true);
 
             if (overrideValuesMap == null)
             {
@@ -41,7 +44,6 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 }
             }
 
-            var targetObject = targetProperty.objectReferenceValue;
             if (targetObject != null)
             {
                 if (targetSerializedObject == null || targetSerializedObject.targetObject != targetObject)
@@ -73,6 +75,11 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 overrideValuesMap = null;
             }
             serializedObject.ApplyModifiedProperties();
+            // 右クリックメニューのPasteなどは直接参照だけを書き換えるので、変更の有無によらず記録を合わせる
+            if (!EditorUtility.IsPersistent(target))
+            {
+                AvatarPathReferenceSync.Sync((OverrideValuesOnBuild)target);
+            }
         }
 
         void DisplayProperties(SerializedObject serializedObject)
@@ -130,7 +137,10 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                         overrideValue.FindPropertyRelative(nameof(OverrideValue.propertyPath)).stringValue = property.propertyPath;
                         overrideValue.FindPropertyRelative(nameof(OverrideValue.propertyType)).intValue = (int)property.propertyType;
                         overrideValue.FindPropertyRelative(nameof(OverrideValue.value)).stringValue = property.propertyType == SerializedPropertyType.ObjectReference ? "" : SerializedJsonValue.Serialize(property.propertyType, SerializedValueAccessor.GetValue(property));
-                        overrideValue.FindPropertyRelative(nameof(OverrideValue.target)).objectReferenceValue = property.propertyType == SerializedPropertyType.ObjectReference ? property.objectReferenceValue : null;
+                        AvatarPathReferenceField.Set(
+                            overrideValue.FindPropertyRelative(nameof(OverrideValue.target)),
+                            overrideValue.FindPropertyRelative(nameof(OverrideValue.targetReference)),
+                            property.propertyType == SerializedPropertyType.ObjectReference ? property.objectReferenceValue : null);
                     }
                     else
                     {
@@ -157,9 +167,10 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                     var overrideValue = overrideValuesProperty.GetArrayElementAtIndex(overrideValueIndex);
                     var valueProperty = overrideValue.FindPropertyRelative(nameof(OverrideValue.value));
                     var targetProperty = overrideValue.FindPropertyRelative(nameof(OverrideValue.target));
+                    var targetReferenceProperty = overrideValue.FindPropertyRelative(nameof(OverrideValue.targetReference));
                     if (property.propertyType == SerializedPropertyType.ObjectReference && string.IsNullOrEmpty(valueProperty.stringValue))
                     {
-                        EditorGUI.ObjectField(rect, targetProperty, SerializedPropertyTypeResolver.ObjectType(property, typeof(UnityEngine.Object)));
+                        AvatarPathReferenceField.ObjectField(rect, targetProperty, targetReferenceProperty, SerializedPropertyTypeResolver.ObjectType(property, typeof(UnityEngine.Object)));
                     }
                     else
                     {
