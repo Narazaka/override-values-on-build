@@ -9,5 +9,6 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild
         public int propertyType;
         public string value;
         public UnityEngine.Object target;
+        public AvatarPathReference targetReference = new AvatarPathReference();
     }
 }

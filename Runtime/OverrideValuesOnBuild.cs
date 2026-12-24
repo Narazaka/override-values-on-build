@@ -10,6 +10,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild
     public class OverrideValuesOnBuild : MonoBehaviour, IEditorOnly
     {
         [SerializeField] public Component target;
+        [SerializeField] public AvatarPathReference targetReference = new AvatarPathReference();
         [SerializeField] public OverrideValue[] overrideValues = new OverrideValue[0];
     }
 }

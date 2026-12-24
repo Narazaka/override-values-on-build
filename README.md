@@ -36,6 +36,15 @@ OverrideValuesOnBuildが付いているGameObjectをヒエラルキー上で右�
 
 ![Drag & Drop](docs~/dandd.png)
 
+### Prefabに切り出して他のアバターで使う
+
+OverrideValuesOnBuildの付いたGameObjectだけをPrefabにして、他のアバターの中に置いて使うことができます。
+
+アバター内のオブジェクトへの参照（Targetと、上書きする値に指定したオブジェクト）は、アバタールートからのパス・コンポーネントの型・同じ型の中での順番としても自動で記録されます（Target Reference）。直接の参照が使えない場合は、この記録を使ってアバター内から対象を探します。
+
+- 対象のオブジェクトは、置いた先のアバターでも同じパスにある必要があります。
+- 対象が見つからない場合はインスペクターに表示され、ビルド時は警告を出してその上書きを行いません。
+
 ### ユースケース
 
 - Quest対応時にPhysBoneのプロパティを変えたい（[VRC Quest Tools](https://kurotu.github.io/VRCQuestTools/)の`VQT Platform Component Remover`などと併用すると便利）

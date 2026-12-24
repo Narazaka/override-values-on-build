@@ -1,5 +1,6 @@
 using nadena.dev.ndmf;
 using UnityEditor;
+using UnityEngine;
 using Narazaka.VRChat.OverrideValuesOnBuild.Editor.SerializedHandlers;
 using System.Linq;
 
@@ -45,7 +46,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             {
                 return;
             }
-            if (ov.target == null || !ov.target.transform.IsChildOf(ctx.AvatarRootTransform) || ov.overrideValues == null || ov.overrideValues.Length == 0)
+            if (ov.overrideValues == null || ov.overrideValues.Length == 0)
             {
                 return;
             }
@@ -80,7 +81,17 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 }
             }
 #endif
-            var so = new SerializedObject(ov.target);
+            if (!AvatarPathReferenceResolver.TryResolve(ctx.AvatarRootTransform, ov.target, ov.targetReference, out var resolvedTarget))
+            {
+                Debug.LogWarning($"[OverrideValuesOnBuild] {ov.name}: skipped because target not found: {ov.targetReference}");
+                return;
+            }
+            var target = resolvedTarget as Component;
+            if (target == null || !target.transform.IsChildOf(ctx.AvatarRootTransform))
+            {
+                return;
+            }
+            var so = new SerializedObject(target);
             so.Update();
             foreach (var overrideValue in ov.overrideValues)
             {
@@ -88,7 +99,12 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 if (property == null) continue;
                 if (overrideValue.propertyType == (int)SerializedPropertyType.ObjectReference && string.IsNullOrEmpty(overrideValue.value))
                 {
-                    property.objectReferenceValue = overrideValue.target;
+                    if (!AvatarPathReferenceResolver.TryResolve(ctx.AvatarRootTransform, overrideValue.target, overrideValue.targetReference, out var value))
+                    {
+                        Debug.LogWarning($"[OverrideValuesOnBuild] {ov.name}: skipped {overrideValue.propertyPath} because object not found: {overrideValue.targetReference}");
+                        continue;
+                    }
+                    property.objectReferenceValue = value;
                 }
                 else
                 {
