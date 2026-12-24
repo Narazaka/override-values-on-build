@@ -12,8 +12,9 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
         /// <returns>表示中の対象</returns>
         public static Object ObjectField(Rect rect, SerializedProperty directProperty, SerializedProperty referenceProperty, System.Type type)
         {
+            var owner = (Component)directProperty.serializedObject.targetObject;
             var reference = (AvatarPathReference)referenceProperty.boxedValue;
-            var value = AvatarPathReferenceResolver.Resolve(AvatarRootOf(directProperty), directProperty.objectReferenceValue, reference);
+            var value = AvatarPathReferenceResolver.Resolve(RuntimeUtil.FindAvatarInParents(owner.transform), directProperty.objectReferenceValue, reference);
             // 同じrectで入れ子にすると、Prefabの上書きのApply/Revertが両方にまとめて効く
             EditorGUI.BeginProperty(rect, null, referenceProperty);
             var label = EditorGUI.BeginProperty(rect, null, directProperty);
@@ -22,8 +23,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 label = new GUIContent($"{label.text} (Unresolved)", $"Not found: {reference}");
             }
             EditorGUI.BeginChangeCheck();
-            var allowSceneObjects = !EditorUtility.IsPersistent(directProperty.serializedObject.targetObject);
-            value = EditorGUI.ObjectField(rect, label, value, type, allowSceneObjects);
+            value = EditorGUI.ObjectField(rect, label, value, type, allowSceneObjects: !EditorUtility.IsPersistent(owner));
             if (EditorGUI.EndChangeCheck())
             {
                 Set(directProperty, referenceProperty, value);
@@ -39,12 +39,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
         public static void Set(SerializedProperty directProperty, SerializedProperty referenceProperty, Object value)
         {
             directProperty.objectReferenceValue = value;
-            referenceProperty.boxedValue = AvatarPathReferenceResolver.Create(AvatarRootOf(directProperty), value);
-        }
-
-        static Transform AvatarRootOf(SerializedProperty property)
-        {
-            return RuntimeUtil.FindAvatarInParents(((Component)property.serializedObject.targetObject).transform);
+            referenceProperty.boxedValue = AvatarPathReferenceResolver.Create(value);
         }
     }
 }

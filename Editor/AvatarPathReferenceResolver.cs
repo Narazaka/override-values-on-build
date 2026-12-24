@@ -25,54 +25,56 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             return avatarRoot != null && gameObject != null && gameObject.transform.IsChildOf(avatarRoot);
         }
 
-        /// <returns>objがアバター内のGameObjectかComponentでなければ未記録の値</returns>
-        public static AvatarPathReference Create(Transform avatarRoot, UnityEngine.Object obj)
+        /// <summary>
+        /// 対象が、それ自身の属するアバターの中でどこにあるかを記録する。
+        /// </summary>
+        /// <returns>アバター内のGameObjectかComponentでなければ未記録の値</returns>
+        public static AvatarPathReference Create(UnityEngine.Object obj)
         {
-            if (!IsInAvatar(avatarRoot, obj)) return new AvatarPathReference();
             var gameObject = GameObjectOf(obj);
+            var avatarRoot = gameObject == null ? null : RuntimeUtil.FindAvatarInParents(gameObject.transform);
+            if (avatarRoot == null) return new AvatarPathReference();
+            var path = RuntimeUtil.RelativePath(avatarRoot.gameObject, gameObject);
             var type = obj.GetType();
             return new AvatarPathReference
             {
-                path = RuntimeUtil.RelativePath(avatarRoot.gameObject, gameObject),
+                path = path,
                 script = obj is MonoBehaviour behaviour ? MonoScript.FromMonoBehaviour(behaviour) : null,
                 typeName = TypeUtil.GetTypeName(type),
-                index = obj is Component component ? Array.IndexOf(ComponentsOf(gameObject, type), component) : 0,
+                index = Candidates(avatarRoot, path, type).ToList().IndexOf(obj),
             };
         }
 
         static UnityEngine.Object Find(Transform avatarRoot, AvatarPathReference reference)
         {
-            if (avatarRoot == null) return null;
-            var type = TypeOf(reference);
-            var transforms = FindTransforms(avatarRoot, reference.path);
-            if (type == typeof(GameObject))
-            {
-                return transforms.Select(t => t.gameObject).FirstOrDefault();
-            }
-            if (!typeof(Component).IsAssignableFrom(type)) return null;
-            return transforms.Select(t => ComponentsOf(t.gameObject, type).ElementAtOrDefault(reference.index)).FirstOrDefault(c => c != null);
+            return avatarRoot == null ? null : Candidates(avatarRoot, reference.path, TypeOf(reference)).ElementAtOrDefault(reference.index);
         }
 
-        // 同名のオブジェクトが並んでいる場合（ダミーのArmatureなど）に対象を持つ方を選べるよう、Transform.Findと違い一致するもの全てを返す
-        static IEnumerable<Transform> FindTransforms(Transform parent, string path)
+        // pathとtypeが同じものは複数ありうる（同名の兄弟など）。CreateとFindが同じ並びを使うことで、indexから必ず元の対象に戻れる
+        static IEnumerable<UnityEngine.Object> Candidates(Transform avatarRoot, string path, Type type)
         {
-            if (string.IsNullOrEmpty(path))
-            {
-                yield return parent;
-                yield break;
-            }
+            var gameObjects = TransformsAt(avatarRoot, path).Select(t => t.gameObject);
+            if (type == typeof(GameObject)) return gameObjects;
+            if (!typeof(Component).IsAssignableFrom(type)) return Enumerable.Empty<UnityEngine.Object>();
+            // GetComponentsは派生型も返す
+            return gameObjects.SelectMany(g => g.GetComponents(type)).Where(c => c.GetType() == type);
+        }
+
+        // RuntimeUtil.RelativePathがpathになるTransformを全て返す
+        static IEnumerable<Transform> TransformsAt(Transform avatarRoot, string path)
+        {
+            return path == "" ? DescendantsAt(avatarRoot, path).Prepend(avatarRoot) : DescendantsAt(avatarRoot, path);
+        }
+
+        static IEnumerable<Transform> DescendantsAt(Transform parent, string path)
+        {
             foreach (Transform child in parent)
             {
-                if (child.name == path)
+                if (child.name == path) yield return child;
+                if (!path.StartsWith(child.name + "/", StringComparison.Ordinal)) continue;
+                foreach (var descendant in DescendantsAt(child, path.Substring(child.name.Length + 1)))
                 {
-                    yield return child;
-                }
-                else if (path.StartsWith(child.name + "/", StringComparison.Ordinal))
-                {
-                    foreach (var found in FindTransforms(child, path.Substring(child.name.Length + 1)))
-                    {
-                        yield return found;
-                    }
+                    yield return descendant;
                 }
             }
         }
@@ -81,12 +83,6 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
         {
             var script = reference.script as MonoScript;
             return (script != null ? script.GetClass() : null) ?? TypeUtil.GetType(reference.typeName);
-        }
-
-        static Component[] ComponentsOf(GameObject gameObject, Type type)
-        {
-            // GetComponentsは派生型も返すので、順番がずれないように型を揃える
-            return gameObject.GetComponents(type).Where(c => c.GetType() == type).ToArray();
         }
 
         static GameObject GameObjectOf(UnityEngine.Object obj)

@@ -15,7 +15,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild
         public UnityEngine.Object script;
         /// <summary>対象の型の完全修飾名（空文字は未記録）</summary>
         public string typeName = "";
-        /// <summary>同じGameObjectに付いている同じ型のコンポーネントの中での順番</summary>
+        /// <summary>同じパスにある同じ型のものの中での順番（同じGameObjectに複数ある場合と、同名のオブジェクトが並んでいる場合がある）</summary>
         public int index;
 
         public bool IsRecorded => !string.IsNullOrEmpty(typeName);

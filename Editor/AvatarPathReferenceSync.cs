@@ -32,25 +32,33 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
         public static void Sync(OverrideValuesOnBuild ov)
         {
             var avatarRoot = RuntimeUtil.FindAvatarInParents(ov.transform);
-            var changed = Update(avatarRoot, ov.target, ref ov.targetReference);
-            foreach (var overrideValue in ov.overrideValues)
+            using var serializedObject = new SerializedObject(ov);
+            Sync(avatarRoot, serializedObject.FindProperty(nameof(OverrideValuesOnBuild.target)), serializedObject.FindProperty(nameof(OverrideValuesOnBuild.targetReference)));
+            var overrideValues = serializedObject.FindProperty(nameof(OverrideValuesOnBuild.overrideValues));
+            for (var i = 0; i < overrideValues.arraySize; i++)
             {
-                changed |= Update(avatarRoot, overrideValue.target, ref overrideValue.targetReference);
+                var overrideValue = overrideValues.GetArrayElementAtIndex(i);
+                Sync(avatarRoot, overrideValue.FindPropertyRelative(nameof(OverrideValue.target)), overrideValue.FindPropertyRelative(nameof(OverrideValue.targetReference)));
             }
-            if (!changed) return;
-
-            EditorUtility.SetDirty(ov);
-            PrefabUtility.RecordPrefabInstancePropertyModifications(ov);
+            serializedObject.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        static bool Update(Transform avatarRoot, Object direct, ref AvatarPathReference reference)
+        static void Sync(Transform avatarRoot, SerializedProperty directProperty, SerializedProperty referenceProperty)
         {
-            var latest = AvatarPathReferenceResolver.Create(avatarRoot, direct);
-            // 直接参照が使えない間は、対象を探す唯一の手がかりなので記録を残す
-            if (!latest.IsRecorded) return false;
-            if (reference.path == latest.path && reference.script == latest.script && reference.typeName == latest.typeName && reference.index == latest.index) return false;
-            reference = latest;
-            return true;
+            // 直接参照が使えない間（Prefabに切り出した、別アバターへコピーしたなど）は、対象を探す唯一の手がかりなので記録を残す
+            if (!AvatarPathReferenceResolver.IsInAvatar(avatarRoot, directProperty.objectReferenceValue)) return;
+
+            // 記録は直接参照と同じ側（Prefabかインスタンス）だけに持つ。記録だけが上書きになると、Prefab側で参照を変えても古い記録が残る
+            if (directProperty.isInstantiatedPrefab && !directProperty.prefabOverride)
+            {
+                if (referenceProperty.prefabOverride) referenceProperty.prefabOverride = false;
+                return;
+            }
+
+            var current = (AvatarPathReference)referenceProperty.boxedValue;
+            var latest = AvatarPathReferenceResolver.Create(directProperty.objectReferenceValue);
+            if (current.path == latest.path && current.script == latest.script && current.typeName == latest.typeName && current.index == latest.index) return;
+            referenceProperty.boxedValue = latest;
         }
     }
 }
