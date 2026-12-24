@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEditor;
-using nadena.dev.ndmf.runtime;
 
 namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
 {
@@ -23,8 +22,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 EditorGUI.PropertyField(position, property.FindPropertyRelative(nameof(OverrideValue.value)));
                 position.y += EditorGUIUtility.singleLineHeight + EditorGUIUtility.standardVerticalSpacing;
                 var targetReference = property.FindPropertyRelative(nameof(OverrideValue.targetReference));
-                var avatarRoot = RuntimeUtil.FindAvatarInParents(((Component)property.serializedObject.targetObject).transform);
-                AvatarPathReferenceField.ObjectField(position, property.FindPropertyRelative(nameof(OverrideValue.target)), targetReference, typeof(Object), avatarRoot);
+                AvatarPathReferenceField.ObjectField(position, property.FindPropertyRelative(nameof(OverrideValue.target)), targetReference, typeof(Object));
                 position.y += EditorGUIUtility.singleLineHeight + EditorGUIUtility.standardVerticalSpacing;
                 EditorGUI.PropertyField(position, targetReference, true);
                 EditorGUI.indentLevel--;

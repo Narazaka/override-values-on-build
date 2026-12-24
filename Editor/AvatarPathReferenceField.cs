@@ -1,49 +1,50 @@
 using UnityEditor;
 using UnityEngine;
+using nadena.dev.ndmf.runtime;
 
 namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
 {
     static class AvatarPathReferenceField
     {
         /// <summary>
-        /// パスから解決した対象も表示するObjectField。対象を選び直すと直接参照を書き換え、記録済みのパスを破棄する。
+        /// パスから解決した対象も表示するObjectField。
         /// </summary>
-        public static void ObjectField(Rect rect, SerializedProperty directProperty, SerializedProperty referenceProperty, System.Type type, Transform avatarRoot)
+        /// <returns>表示中の対象</returns>
+        public static Object ObjectField(Rect rect, SerializedProperty directProperty, SerializedProperty referenceProperty, System.Type type)
         {
-            var label = EditorGUI.BeginProperty(rect, new GUIContent(directProperty.displayName), directProperty);
-            var reference = Read(referenceProperty);
-            if (!AvatarPathReferenceResolver.TryResolve(avatarRoot, directProperty.objectReferenceValue, reference, out var value))
+            var reference = (AvatarPathReference)referenceProperty.boxedValue;
+            var value = AvatarPathReferenceResolver.Resolve(AvatarRootOf(directProperty), directProperty.objectReferenceValue, reference);
+            // 同じrectで入れ子にすると、Prefabの上書きのApply/Revertが両方にまとめて効く
+            EditorGUI.BeginProperty(rect, null, referenceProperty);
+            var label = EditorGUI.BeginProperty(rect, null, directProperty);
+            if (value == null && reference.IsRecorded)
             {
                 label = new GUIContent($"{label.text} (Unresolved)", $"Not found: {reference}");
             }
             EditorGUI.BeginChangeCheck();
             var allowSceneObjects = !EditorUtility.IsPersistent(directProperty.serializedObject.targetObject);
-            var newValue = EditorGUI.ObjectField(rect, label, value, type, allowSceneObjects);
+            value = EditorGUI.ObjectField(rect, label, value, type, allowSceneObjects);
             if (EditorGUI.EndChangeCheck())
             {
-                directProperty.objectReferenceValue = newValue;
-                Clear(referenceProperty);
+                Set(directProperty, referenceProperty, value);
             }
             EditorGUI.EndProperty();
+            EditorGUI.EndProperty();
+            return value;
         }
 
-        public static AvatarPathReference Read(SerializedProperty referenceProperty)
+        /// <summary>
+        /// 直接参照と記録を一緒に書き換える。別々に書くとUndoで片方だけが戻ってしまう。
+        /// </summary>
+        public static void Set(SerializedProperty directProperty, SerializedProperty referenceProperty, Object value)
         {
-            return new AvatarPathReference
-            {
-                path = referenceProperty.FindPropertyRelative(nameof(AvatarPathReference.path)).stringValue,
-                script = referenceProperty.FindPropertyRelative(nameof(AvatarPathReference.script)).objectReferenceValue,
-                typeName = referenceProperty.FindPropertyRelative(nameof(AvatarPathReference.typeName)).stringValue,
-                index = referenceProperty.FindPropertyRelative(nameof(AvatarPathReference.index)).intValue,
-            };
+            directProperty.objectReferenceValue = value;
+            referenceProperty.boxedValue = AvatarPathReferenceResolver.Create(AvatarRootOf(directProperty), value);
         }
 
-        public static void Clear(SerializedProperty referenceProperty)
+        static Transform AvatarRootOf(SerializedProperty property)
         {
-            referenceProperty.FindPropertyRelative(nameof(AvatarPathReference.path)).stringValue = "";
-            referenceProperty.FindPropertyRelative(nameof(AvatarPathReference.script)).objectReferenceValue = null;
-            referenceProperty.FindPropertyRelative(nameof(AvatarPathReference.typeName)).stringValue = "";
-            referenceProperty.FindPropertyRelative(nameof(AvatarPathReference.index)).intValue = 0;
+            return RuntimeUtil.FindAvatarInParents(((Component)property.serializedObject.targetObject).transform);
         }
     }
 }

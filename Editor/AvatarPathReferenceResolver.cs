@@ -10,30 +10,25 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
     static class AvatarPathReferenceResolver
     {
         /// <summary>
-        /// 直接参照が使えればそれを、使えなければ記録されたパスから対象を返す。
+        /// 直接参照が使えればそれを、使えなければ記録されたパスから探した対象を返す。
         /// </summary>
-        /// <returns>パスが記録されているのに対象が見つからない場合だけfalse</returns>
-        public static bool TryResolve(Transform avatarRoot, UnityEngine.Object direct, AvatarPathReference reference, out UnityEngine.Object resolved)
+        /// <returns>nullの場合、referenceが記録済みなら対象が見つからないこと、未記録なら元々Noneであることを表す</returns>
+        public static UnityEngine.Object Resolve(Transform avatarRoot, UnityEngine.Object direct, AvatarPathReference reference)
         {
             var isDirectUsable = direct != null && (avatarRoot == null || EditorUtility.IsPersistent(direct) || IsInAvatar(avatarRoot, direct));
-            if (isDirectUsable || !reference.IsRecorded)
-            {
-                resolved = direct;
-                return true;
-            }
-            resolved = Find(avatarRoot, reference);
-            return resolved != null;
+            return isDirectUsable || !reference.IsRecorded ? direct : Find(avatarRoot, reference);
         }
 
         public static bool IsInAvatar(Transform avatarRoot, UnityEngine.Object obj)
         {
             var gameObject = GameObjectOf(obj);
-            return gameObject != null && gameObject.transform.IsChildOf(avatarRoot);
+            return avatarRoot != null && gameObject != null && gameObject.transform.IsChildOf(avatarRoot);
         }
 
-        /// <param name="obj">avatarRoot以下のGameObjectまたはComponent</param>
+        /// <returns>objがアバター内のGameObjectかComponentでなければ未記録の値</returns>
         public static AvatarPathReference Create(Transform avatarRoot, UnityEngine.Object obj)
         {
+            if (!IsInAvatar(avatarRoot, obj)) return new AvatarPathReference();
             var gameObject = GameObjectOf(obj);
             var type = obj.GetType();
             return new AvatarPathReference
@@ -49,7 +44,6 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
         {
             if (avatarRoot == null) return null;
             var type = TypeOf(reference);
-            if (type == null) return null;
             var transforms = FindTransforms(avatarRoot, reference.path);
             if (type == typeof(GameObject))
             {

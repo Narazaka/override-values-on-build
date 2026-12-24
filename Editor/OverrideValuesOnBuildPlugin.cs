@@ -69,7 +69,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             if (vqtComponentRemover != null)
             {
                 var setting = vqtComponentRemover.componentSettings.FirstOrDefault(s => s.component == ov);
-                var remove =
+                var remove = setting != null &&
 #if UNITY_EDITOR_WIN
                     setting.removeOnPC;
 #else
@@ -81,14 +81,13 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 }
             }
 #endif
-            if (!AvatarPathReferenceResolver.TryResolve(ctx.AvatarRootTransform, ov.target, ov.targetReference, out var resolvedTarget))
+            var target = AvatarPathReferenceResolver.Resolve(ctx.AvatarRootTransform, ov.target, ov.targetReference);
+            if (!AvatarPathReferenceResolver.IsInAvatar(ctx.AvatarRootTransform, target))
             {
-                Debug.LogWarning($"[OverrideValuesOnBuild] {ov.name}: skipped because target not found: {ov.targetReference}");
-                return;
-            }
-            var target = resolvedTarget as Component;
-            if (target == null || !target.transform.IsChildOf(ctx.AvatarRootTransform))
-            {
+                if (ov.targetReference.IsRecorded)
+                {
+                    Debug.LogWarning($"[OverrideValuesOnBuild] {ov.name}: skipped because target not found: {ov.targetReference}");
+                }
                 return;
             }
             var so = new SerializedObject(target);
@@ -99,7 +98,8 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 if (property == null) continue;
                 if (overrideValue.propertyType == (int)SerializedPropertyType.ObjectReference && string.IsNullOrEmpty(overrideValue.value))
                 {
-                    if (!AvatarPathReferenceResolver.TryResolve(ctx.AvatarRootTransform, overrideValue.target, overrideValue.targetReference, out var value))
+                    var value = AvatarPathReferenceResolver.Resolve(ctx.AvatarRootTransform, overrideValue.target, overrideValue.targetReference);
+                    if (value == null && overrideValue.targetReference.IsRecorded)
                     {
                         Debug.LogWarning($"[OverrideValuesOnBuild] {ov.name}: skipped {overrideValue.propertyPath} because object not found: {overrideValue.targetReference}");
                         continue;

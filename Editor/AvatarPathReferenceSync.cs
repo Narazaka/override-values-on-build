@@ -1,5 +1,6 @@
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using UnityEngine;
 using nadena.dev.ndmf.runtime;
 
 namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
@@ -13,32 +14,24 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
         [InitializeOnLoadMethod]
         static void Init()
         {
-            EditorApplication.delayCall += SyncCurrentStage;
-            EditorApplication.hierarchyChanged += SyncCurrentStage;
-            Undo.undoRedoPerformed += SyncCurrentStage;
-            PrefabStage.prefabStageOpened += stage => Sync(stage.FindComponentsOfType<OverrideValuesOnBuild>());
+            EditorApplication.delayCall += SyncAll;
+            EditorApplication.hierarchyChanged += SyncAll;
+            PrefabStage.prefabStageOpened += _ => SyncAll();
         }
 
-        static void SyncCurrentStage()
+        static void SyncAll()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
-            Sync(StageUtility.GetCurrentStageHandle().FindComponentsOfType<OverrideValuesOnBuild>());
-        }
-
-        static void Sync(OverrideValuesOnBuild[] ovs)
-        {
-            foreach (var ov in ovs)
+            foreach (var ov in Resources.FindObjectsOfTypeAll<OverrideValuesOnBuild>())
             {
-                Sync(ov);
+                if (!EditorUtility.IsPersistent(ov)) Sync(ov);
             }
         }
 
-        // 直接参照から常に計算し直せる値なので、Undoには記録しない
+        // ヒエラルキーの変化に合わせるだけなのでUndoには記録しない（変化がUndoされれば再度同期される）
         public static void Sync(OverrideValuesOnBuild ov)
         {
             var avatarRoot = RuntimeUtil.FindAvatarInParents(ov.transform);
-            if (avatarRoot == null) return;
-
             var changed = Update(avatarRoot, ov.target, ref ov.targetReference);
             foreach (var overrideValue in ov.overrideValues)
             {
@@ -50,10 +43,11 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             PrefabUtility.RecordPrefabInstancePropertyModifications(ov);
         }
 
-        static bool Update(UnityEngine.Transform avatarRoot, UnityEngine.Object direct, ref AvatarPathReference reference)
+        static bool Update(Transform avatarRoot, Object direct, ref AvatarPathReference reference)
         {
-            if (!AvatarPathReferenceResolver.IsInAvatar(avatarRoot, direct)) return false;
             var latest = AvatarPathReferenceResolver.Create(avatarRoot, direct);
+            // 直接参照が使えない間は、対象を探す唯一の手がかりなので記録を残す
+            if (!latest.IsRecorded) return false;
             if (reference.path == latest.path && reference.script == latest.script && reference.typeName == latest.typeName && reference.index == latest.index) return false;
             reference = latest;
             return true;

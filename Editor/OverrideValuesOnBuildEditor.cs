@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEditor;
-using nadena.dev.ndmf.runtime;
 using Narazaka.VRChat.OverrideValuesOnBuild.Editor.SerializedHandlers;
 
 namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
@@ -13,7 +12,6 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
         SerializedProperty targetReferenceProperty;
         SerializedProperty overrideValuesProperty;
         SerializedObject targetSerializedObject;
-        Transform avatarRoot;
 
         Dictionary<string, int> overrideValuesMap;
 
@@ -29,21 +27,8 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
         public override void OnInspectorGUI()
         {
             serializedObject.UpdateIfRequiredOrScript();
-            avatarRoot = RuntimeUtil.FindAvatarInParents(((OverrideValuesOnBuild)target).transform);
-            AvatarPathReferenceField.ObjectField(EditorGUILayout.GetControlRect(), targetProperty, targetReferenceProperty, typeof(Component), avatarRoot);
+            var targetObject = AvatarPathReferenceField.ObjectField(EditorGUILayout.GetControlRect(), targetProperty, targetReferenceProperty, typeof(Component));
             EditorGUILayout.PropertyField(targetReferenceProperty, true);
-            var targetReference = AvatarPathReferenceField.Read(targetReferenceProperty);
-            if (!AvatarPathReferenceResolver.TryResolve(avatarRoot, targetProperty.objectReferenceValue, targetReference, out var targetObject))
-            {
-                if (avatarRoot == null)
-                {
-                    EditorGUILayout.HelpBox($"Target will be resolved when placed in an avatar: {targetReference}", MessageType.Info);
-                }
-                else
-                {
-                    EditorGUILayout.HelpBox($"Target not found in this avatar: {targetReference}", MessageType.Warning);
-                }
-            }
 
             if (overrideValuesMap == null)
             {
@@ -89,7 +74,9 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             {
                 overrideValuesMap = null;
             }
-            if (serializedObject.ApplyModifiedProperties())
+            serializedObject.ApplyModifiedProperties();
+            // 右クリックメニューのPasteなどは直接参照だけを書き換えるので、変更の有無によらず記録を合わせる
+            if (!EditorUtility.IsPersistent(target))
             {
                 AvatarPathReferenceSync.Sync((OverrideValuesOnBuild)target);
             }
@@ -150,9 +137,10 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                         overrideValue.FindPropertyRelative(nameof(OverrideValue.propertyPath)).stringValue = property.propertyPath;
                         overrideValue.FindPropertyRelative(nameof(OverrideValue.propertyType)).intValue = (int)property.propertyType;
                         overrideValue.FindPropertyRelative(nameof(OverrideValue.value)).stringValue = property.propertyType == SerializedPropertyType.ObjectReference ? "" : SerializedJsonValue.Serialize(property.propertyType, SerializedValueAccessor.GetValue(property));
-                        overrideValue.FindPropertyRelative(nameof(OverrideValue.target)).objectReferenceValue = property.propertyType == SerializedPropertyType.ObjectReference ? property.objectReferenceValue : null;
-                        // InsertArrayElementAtIndexは直前の要素を複製する
-                        AvatarPathReferenceField.Clear(overrideValue.FindPropertyRelative(nameof(OverrideValue.targetReference)));
+                        AvatarPathReferenceField.Set(
+                            overrideValue.FindPropertyRelative(nameof(OverrideValue.target)),
+                            overrideValue.FindPropertyRelative(nameof(OverrideValue.targetReference)),
+                            property.propertyType == SerializedPropertyType.ObjectReference ? property.objectReferenceValue : null);
                     }
                     else
                     {
@@ -182,7 +170,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                     var targetReferenceProperty = overrideValue.FindPropertyRelative(nameof(OverrideValue.targetReference));
                     if (property.propertyType == SerializedPropertyType.ObjectReference && string.IsNullOrEmpty(valueProperty.stringValue))
                     {
-                        AvatarPathReferenceField.ObjectField(rect, targetProperty, targetReferenceProperty, SerializedPropertyTypeResolver.ObjectType(property, typeof(UnityEngine.Object)), avatarRoot);
+                        AvatarPathReferenceField.ObjectField(rect, targetProperty, targetReferenceProperty, SerializedPropertyTypeResolver.ObjectType(property, typeof(UnityEngine.Object)));
                     }
                     else
                     {
