@@ -5,8 +5,7 @@
         "VRC.SDKBase",
         "Narazaka.VRChat.OverrideValuesOnBuild",
         "nadena.dev.ndmf",
-        "nadena.dev.ndmf.runtime",
-        "VRCQuestTools"
+        "nadena.dev.ndmf.runtime"
     ],
     "includePlatforms": [
         "Editor"
@@ -17,12 +16,6 @@
     "precompiledReferences": [],
     "autoReferenced": false,
     "defineConstraints": [],
-    "versionDefines": [
-        {
-            "name": "com.github.kurotu.vrc-quest-tools",
-            "expression": "2.3.0",
-            "define": "HAS_VQT"
-        }
-    ],
+    "versionDefines": [],
     "noEngineReferences": false
 }
