@@ -3,6 +3,9 @@ using UnityEditor;
 using UnityEngine;
 using Narazaka.VRChat.OverrideValuesOnBuild.Editor.SerializedHandlers;
 using System.Linq;
+#if HAS_VQT
+using VqtBuildTarget = KRT.VRCQuestTools.Models.BuildTarget;
+#endif
 
 [assembly: ExportsPlugin(typeof(Narazaka.VRChat.OverrideValuesOnBuild.Editor.OverrideValuesOnBuildPlugin))]
 
@@ -51,16 +54,11 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 return;
             }
 #if HAS_VQT
+            var isMobile = IsVqtMobileBuild(ctx.AvatarRootObject);
             var vqtGameObjectRemovers = ov.GetComponentsInParent<KRT.VRCQuestTools.Components.PlatformGameObjectRemover>();
             foreach (var vqtGameObjectRemover in vqtGameObjectRemovers)
             {
-                var remove =
-#if UNITY_EDITOR_WIN
-                    vqtGameObjectRemover.removeOnPC;
-#else
-                    vqtGameObjectRemover.removeOnAndroid;
-#endif
-                if (remove)
+                if (isMobile ? vqtGameObjectRemover.removeOnAndroid : vqtGameObjectRemover.removeOnPC)
                 {
                     return;
                 }
@@ -69,13 +67,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             if (vqtComponentRemover != null)
             {
                 var setting = vqtComponentRemover.componentSettings.FirstOrDefault(s => s.component == ov);
-                var remove = setting != null &&
-#if UNITY_EDITOR_WIN
-                    setting.removeOnPC;
-#else
-                    setting.removeOnAndroid;
-#endif
-                if (remove)
+                if (setting != null && (isMobile ? setting.removeOnAndroid : setting.removeOnPC))
                 {
                     return;
                 }
@@ -113,5 +105,20 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             }
             so.ApplyModifiedPropertiesWithoutUndo();
         }
+
+#if HAS_VQT
+        static bool IsVqtMobileBuild(GameObject avatarRoot)
+        {
+            // internalなNdmfSessionState.BuildTargetと同じ値
+            var target = (VqtBuildTarget)SessionState.GetInt("KRT.VRCQuestTools.Ndmf.BuildTarget", (int)VqtBuildTarget.Auto);
+            if (target == VqtBuildTarget.Auto && avatarRoot.TryGetComponent<KRT.VRCQuestTools.Components.PlatformTargetSettings>(out var settings))
+            {
+                target = settings.buildTarget;
+            }
+            return target == VqtBuildTarget.Auto
+                ? EditorUserBuildSettings.activeBuildTarget is BuildTarget.Android or BuildTarget.iOS
+                : target == VqtBuildTarget.Android;
+        }
+#endif
     }
 }
