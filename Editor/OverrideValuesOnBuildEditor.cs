@@ -1,6 +1,10 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEditor;
+using UnityEditorInternal;
+using nadena.dev.ndmf.runtime;
 using Narazaka.VRChat.OverrideValuesOnBuild.Editor.SerializedHandlers;
 
 namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
@@ -10,7 +14,10 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
     {
         SerializedProperty targetProperty;
         SerializedProperty targetReferenceProperty;
+        SerializedProperty targetTypeProperty;
+        SerializedProperty targetsProperty;
         SerializedProperty overrideValuesProperty;
+        ReorderableList targetList;
         SerializedObject targetSerializedObject;
 
         Dictionary<string, int> overrideValuesMap;
@@ -21,14 +28,34 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
         {
             targetProperty = serializedObject.FindProperty(nameof(OverrideValuesOnBuild.target));
             targetReferenceProperty = serializedObject.FindProperty(nameof(OverrideValuesOnBuild.targetReference));
+            targetTypeProperty = serializedObject.FindProperty(nameof(OverrideValuesOnBuild.targetType));
+            targetsProperty = serializedObject.FindProperty(nameof(OverrideValuesOnBuild.targets));
             overrideValuesProperty = serializedObject.FindProperty(nameof(OverrideValuesOnBuild.overrideValues));
+            targetList = new ReorderableList(serializedObject, targetsProperty)
+            {
+                drawHeaderCallback = rect => EditorGUI.LabelField(rect, targetsProperty.displayName),
+                drawElementCallback = (rect, index, isActive, isFocused) =>
+                {
+                    rect.height = EditorGUIUtility.singleLineHeight;
+                    var element = targetsProperty.GetArrayElementAtIndex(index);
+                    AvatarPathReferenceField.ObjectField(rect, element.FindPropertyRelative(nameof(OverrideTarget.target)), element.FindPropertyRelative(nameof(OverrideTarget.targetReference)), typeof(UnityEngine.Object));
+                },
+            };
         }
 
         public override void OnInspectorGUI()
         {
             serializedObject.UpdateIfRequiredOrScript();
-            var targetObject = AvatarPathReferenceField.ObjectField(EditorGUILayout.GetControlRect(), targetProperty, targetReferenceProperty, typeof(Component));
-            EditorGUILayout.PropertyField(targetReferenceProperty, true);
+            if (OverrideTargets.HasLegacyTarget((OverrideValuesOnBuild)target))
+            {
+                DisplayLegacyTarget();
+            }
+            else
+            {
+                targetList.DoLayoutList();
+                if (serializedObject.hasModifiedProperties) InitializeTargetType();
+            }
+            var targetObject = DisplayTargetComponents();
 
             if (overrideValuesMap == null)
             {
@@ -80,6 +107,91 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             {
                 AvatarPathReferenceSync.Sync((OverrideValuesOnBuild)target);
             }
+        }
+
+        void DisplayLegacyTarget()
+        {
+            AvatarPathReferenceField.ObjectField(EditorGUILayout.GetControlRect(), targetProperty, targetReferenceProperty, typeof(Component));
+            EditorGUILayout.PropertyField(targetReferenceProperty, true);
+            if (GUILayout.Button("Use Multiple Targets")) MigrateLegacyTarget();
+        }
+
+        void MigrateLegacyTarget()
+        {
+            var ov = (OverrideValuesOnBuild)target;
+            targetTypeProperty.boxedValue = ov.target != null
+                ? AvatarPathReferenceResolver.CreateTypeReference(ov.target)
+                : new TypeReference { script = ov.targetReference.script, typeName = ov.targetReference.typeName };
+            targetsProperty.arraySize = 1;
+            targetsProperty.GetArrayElementAtIndex(0).boxedValue = OverrideTargets.Of(ov)[0];
+            AvatarPathReferenceField.Set(targetProperty, targetReferenceProperty, null);
+        }
+
+        /// <summary>
+        /// 型が未設定なら、最初に入れたコンポーネントの型にする。
+        /// 上書きする値はその型のものなので、以後は選び直さない限り変えない。
+        /// </summary>
+        void InitializeTargetType()
+        {
+            if (((TypeReference)targetTypeProperty.boxedValue).IsRecorded) return;
+            var component = Enumerable.Range(0, targetsProperty.arraySize)
+                .Select(i => targetsProperty.GetArrayElementAtIndex(i).FindPropertyRelative(nameof(OverrideTarget.target)).objectReferenceValue as Component)
+                .FirstOrDefault(c => c != null);
+            if (component != null) targetTypeProperty.boxedValue = AvatarPathReferenceResolver.CreateTypeReference(component);
+        }
+
+        void DisplayTargetType(Type type, IEnumerable<Component> components)
+        {
+            var choices = components.GroupBy(c => c.GetType()).OrderBy(g => g.Key.Name)
+                .Select(g => (name: $"{g.Key.Name} ({g.Count()})", component: g.First())).ToList();
+            var current = choices.FindIndex(c => c.component.GetType() == type);
+            if (current < 0)
+            {
+                current = 0;
+                choices.Insert(0, (type != null ? type.Name : targetTypeProperty.boxedValue.ToString(), null));
+            }
+
+            var rect = EditorGUILayout.GetControlRect();
+            var label = EditorGUI.BeginProperty(rect, null, targetTypeProperty);
+            var selected = EditorGUI.Popup(rect, label, current, choices.Select(c => new GUIContent(c.name)).ToArray());
+            EditorGUI.EndProperty();
+            if (selected != current) targetTypeProperty.boxedValue = AvatarPathReferenceResolver.CreateTypeReference(choices[selected].component);
+        }
+
+        /// <returns>プロパティ一覧に値を表示するコンポーネント</returns>
+        Component DisplayTargetComponents()
+        {
+            var ov = (OverrideValuesOnBuild)target;
+            var avatarRoot = RuntimeUtil.FindAvatarInParents(ov.transform);
+            var targets = OverrideTargets.Of(ov).Select(t => (target: t, components: OverrideTargets.ComponentsOf(avatarRoot, t))).ToArray();
+            if (targets.Length == 0) return null;
+
+            var type = OverrideTargets.TypeOf(ov);
+            var allComponents = targets.SelectMany(t => t.components).Distinct().ToArray();
+            if (!OverrideTargets.HasLegacyTarget(ov)) DisplayTargetType(type, allComponents);
+
+            var missings = targets.Where(t => t.components.All(c => c.GetType() != type)).Select(t => OverrideTargets.Describe(t.target)).ToArray();
+            if (type == null)
+            {
+                var typeReference = OverrideTargets.TypeReferenceOf(ov);
+                EditorGUILayout.HelpBox(typeReference.IsRecorded ? $"Component type is unknown: {typeReference}" : "Select the type of components to override.", MessageType.Warning);
+            }
+            else if (avatarRoot != null)
+            {
+                foreach (var missing in missings)
+                {
+                    EditorGUILayout.HelpBox($"No {type.Name} found: {missing}", MessageType.Warning);
+                }
+            }
+            else if (missings.Length > 0)
+            {
+                EditorGUILayout.HelpBox("Targets are looked up when this is placed in an avatar.", MessageType.Info);
+            }
+
+            var components = allComponents.Where(c => c.GetType() == type).ToArray();
+            if (components.Length <= 1) return components.FirstOrDefault();
+            var displayedIndex = Math.Max(0, Array.IndexOf(components, targetSerializedObject?.targetObject));
+            return components[EditorGUILayout.Popup("Show Values Of", displayedIndex, components.Select((c, i) => $"{i + 1}: {c.name}").ToArray())];
         }
 
         void DisplayProperties(SerializedObject serializedObject)

@@ -34,6 +34,12 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             var avatarRoot = RuntimeUtil.FindAvatarInParents(ov.transform);
             using var serializedObject = new SerializedObject(ov);
             Sync(avatarRoot, serializedObject.FindProperty(nameof(OverrideValuesOnBuild.target)), serializedObject.FindProperty(nameof(OverrideValuesOnBuild.targetReference)));
+            var targets = serializedObject.FindProperty(nameof(OverrideValuesOnBuild.targets));
+            for (var i = 0; i < targets.arraySize; i++)
+            {
+                var target = targets.GetArrayElementAtIndex(i);
+                Sync(avatarRoot, target.FindPropertyRelative(nameof(OverrideTarget.target)), target.FindPropertyRelative(nameof(OverrideTarget.targetReference)));
+            }
             var overrideValues = serializedObject.FindProperty(nameof(OverrideValuesOnBuild.overrideValues));
             for (var i = 0; i < overrideValues.arraySize; i++)
             {

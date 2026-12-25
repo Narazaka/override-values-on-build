@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using nadena.dev.ndmf.runtime;
@@ -20,7 +21,8 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             var label = EditorGUI.BeginProperty(rect, null, directProperty);
             if (value == null && reference.IsRecorded)
             {
-                label = new GUIContent($"{label.text} (Unresolved)", $"Not found: {reference}");
+                var name = reference.path == "" ? "Avatar Root" : reference.path.Split('/').Last();
+                label = new GUIContent($"{label.text} (Unresolved: {name})", $"Not found: {reference}");
             }
             EditorGUI.BeginChangeCheck();
             value = EditorGUI.ObjectField(rect, label, value, type, allowSceneObjects: !EditorUtility.IsPersistent(owner));
