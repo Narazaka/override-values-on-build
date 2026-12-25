@@ -35,13 +35,22 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             var avatarRoot = gameObject == null ? null : RuntimeUtil.FindAvatarInParents(gameObject.transform);
             if (avatarRoot == null) return new AvatarPathReference();
             var path = RuntimeUtil.RelativePath(avatarRoot.gameObject, gameObject);
-            var type = obj.GetType();
+            var type = CreateTypeReference(obj);
             return new AvatarPathReference
             {
                 path = path,
+                script = type.script,
+                typeName = type.typeName,
+                index = Candidates(avatarRoot, path, obj.GetType()).ToList().IndexOf(obj),
+            };
+        }
+
+        public static TypeReference CreateTypeReference(UnityEngine.Object obj)
+        {
+            return new TypeReference
+            {
                 script = obj is MonoBehaviour behaviour ? MonoScript.FromMonoBehaviour(behaviour) : null,
-                typeName = TypeUtil.GetTypeName(type),
-                index = Candidates(avatarRoot, path, type).ToList().IndexOf(obj),
+                typeName = TypeUtil.GetTypeName(obj.GetType()),
             };
         }
 
@@ -79,8 +88,9 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             }
         }
 
-        static Type TypeOf(AvatarPathReference reference)
+        public static Type TypeOf(TypeReference reference)
         {
+            if (!reference.IsRecorded) return null;
             var script = reference.script as MonoScript;
             return (script != null ? script.GetClass() : null) ?? TypeUtil.GetType(reference.typeName);
         }
