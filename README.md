@@ -52,6 +52,13 @@ OverrideValuesOnBuildの付いたGameObjectだけをPrefabにして、他のア�
 
 ## 更新履歴
 
+- 0.4.0-beta.0:
+  - Prefabに切り出して他のアバターで使えるように（既存のコンポーネントにもパスが記録されるため、シーンやPrefabが変更ありになります）
+  - WindowsでAndroid向けにビルドしたとき、VRCQuestToolsのPlatform GameObject/Component RemoverのPC側の設定が使われていた問題を修正
+  - VRCQuestToolsのPlatform Component Removerに未登録だとビルドがエラーになる問題を修正
+  - アバター外のオブジェクトを書き換えてしまうことがある問題を修正
+  - 存在しないプロパティの上書きがあるとビルドがエラーになる問題を修正
+  - NDMFの最低バージョンを1.2.0に変更
 - 0.3.1:
   - VRChat SDKでアップロード出来なかった問題を修正
   - valueを手で書き換えて無効な文字列になった場合にインスペクターがエラーになっていた問題を修正
