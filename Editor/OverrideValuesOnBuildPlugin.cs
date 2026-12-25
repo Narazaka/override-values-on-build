@@ -3,6 +3,9 @@ using UnityEditor;
 using UnityEngine;
 using Narazaka.VRChat.OverrideValuesOnBuild.Editor.SerializedHandlers;
 using System.Linq;
+#if HAS_VQT
+using VqtBuildTarget = KRT.VRCQuestTools.Models.BuildTarget;
+#endif
 
 [assembly: ExportsPlugin(typeof(Narazaka.VRChat.OverrideValuesOnBuild.Editor.OverrideValuesOnBuildPlugin))]
 
@@ -15,7 +18,6 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
 
         protected override void Configure()
         {
-            // あらゆるコンポーネントの値を上書きできるよう、他のどのプラグインよりも早く動く必要がある
             InPhase(BuildPhase.Resolving)
                 .BeforePlugin("nadena.dev.modular-avatar")
                 .BeforePlugin("net.narazaka.vrchat.breast_pb_adjuster")
@@ -52,13 +54,11 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 return;
             }
 #if HAS_VQT
-            // VQTより先に動くので、この後VQTに削除されるかをVQTと同じ基準で判定する
             var isMobile = IsVqtMobileBuild(ctx.AvatarRootObject);
             var vqtGameObjectRemovers = ov.GetComponentsInParent<KRT.VRCQuestTools.Components.PlatformGameObjectRemover>();
             foreach (var vqtGameObjectRemover in vqtGameObjectRemovers)
             {
-                var remove = isMobile ? vqtGameObjectRemover.removeOnAndroid : vqtGameObjectRemover.removeOnPC;
-                if (remove)
+                if (isMobile ? vqtGameObjectRemover.removeOnAndroid : vqtGameObjectRemover.removeOnPC)
                 {
                     return;
                 }
@@ -67,8 +67,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             if (vqtComponentRemover != null)
             {
                 var setting = vqtComponentRemover.componentSettings.FirstOrDefault(s => s.component == ov);
-                var remove = setting != null && (isMobile ? setting.removeOnAndroid : setting.removeOnPC);
-                if (remove)
+                if (setting != null && (isMobile ? setting.removeOnAndroid : setting.removeOnPC))
                 {
                     return;
                 }
@@ -108,15 +107,17 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
         }
 
 #if HAS_VQT
-        // VQTの「モバイル設定でPC上で試す」はVQT内部の状態なので判別できず、PC扱いになる
         static bool IsVqtMobileBuild(GameObject avatarRoot)
         {
-            var settings = avatarRoot.GetComponent<KRT.VRCQuestTools.Components.PlatformTargetSettings>();
-            if (settings != null && settings.buildTarget != KRT.VRCQuestTools.Models.BuildTarget.Auto)
+            // internalなNdmfSessionState.BuildTargetと同じ値
+            var target = (VqtBuildTarget)SessionState.GetInt("KRT.VRCQuestTools.Ndmf.BuildTarget", (int)VqtBuildTarget.Auto);
+            if (target == VqtBuildTarget.Auto && avatarRoot.TryGetComponent<KRT.VRCQuestTools.Components.PlatformTargetSettings>(out var settings))
             {
-                return settings.buildTarget == KRT.VRCQuestTools.Models.BuildTarget.Android;
+                target = settings.buildTarget;
             }
-            return EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android || EditorUserBuildSettings.activeBuildTarget == BuildTarget.iOS;
+            return target == VqtBuildTarget.Auto
+                ? EditorUserBuildSettings.activeBuildTarget is BuildTarget.Android or BuildTarget.iOS
+                : target == VqtBuildTarget.Android;
         }
 #endif
     }
