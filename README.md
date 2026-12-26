@@ -69,6 +69,10 @@ OverrideValuesOnBuildの付いたGameObjectだけをPrefabにして、他のア�
 
 ## 更新履歴
 
+- 0.4.0-beta.1:
+  - 複数のコンポーネントをまとめて上書きできるように（GameObjectを指定して、その下にある同じ種類のコンポーネント全てを上書きすることもできます）
+  - 上書きする値が壊れていると、後に続く上書きが全て適用されなくなる問題を修正
+  - 対象が見つからないとき、インスペクターに対象の名前を表示するように変更
 - 0.4.0-beta.0:
   - Prefabに切り出して他のアバターで使えるように（既存のコンポーネントにもパスが記録されるため、シーンやPrefabが変更ありになります）
   - WindowsでAndroid向けにビルドしたとき、VRCQuestToolsのPlatform GameObject/Component RemoverのPC側の設定が使われていた問題を修正
