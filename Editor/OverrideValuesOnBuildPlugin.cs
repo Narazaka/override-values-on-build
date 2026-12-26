@@ -2,6 +2,7 @@ using nadena.dev.ndmf;
 using UnityEditor;
 using UnityEngine;
 using Narazaka.VRChat.OverrideValuesOnBuild.Editor.SerializedHandlers;
+using System.Collections.Generic;
 using System.Linq;
 #if HAS_VQT
 using VqtBuildTarget = KRT.VRCQuestTools.Models.BuildTarget;
@@ -35,15 +36,17 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
         void Run(BuildContext ctx)
         {
             var ovs = ctx.AvatarRootObject.GetComponentsInChildren<OverrideValuesOnBuild>(true);
+            // コンポーネントの指定で適用した値。GameObjectの指定に必ず勝つように、GameObjectの指定の後で適用し直す
+            var appliedByComponent = new List<(Component component, List<OverrideValue> overrideValues)>();
             foreach (var ov in ovs)
             {
-                RunComponent(ctx, ov);
+                RunComponent(ctx, ov, appliedByComponent);
                 UnityEngine.Object.DestroyImmediate(ov);
             }
 
         }
 
-        void RunComponent(BuildContext ctx, OverrideValuesOnBuild ov)
+        void RunComponent(BuildContext ctx, OverrideValuesOnBuild ov, List<(Component component, List<OverrideValue> overrideValues)> appliedByComponent)
         {
             if (!ov.isActiveAndEnabled)
             {
@@ -73,30 +76,72 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 }
             }
 #endif
-            var target = AvatarPathReferenceResolver.Resolve(ctx.AvatarRootTransform, ov.target, ov.targetReference);
-            if (!AvatarPathReferenceResolver.IsInAvatar(ctx.AvatarRootTransform, target))
+            var targets = OverrideTargets.Of(ov);
+            if (targets.Length == 0)
             {
-                if (ov.targetReference.IsRecorded)
-                {
-                    Debug.LogWarning($"[OverrideValuesOnBuild] {ov.name}: skipped because target not found: {ov.targetReference}");
-                }
                 return;
             }
-            var so = new SerializedObject(target);
-            so.Update();
+            var type = OverrideTargets.TypeOf(ov);
+            if (type == null)
+            {
+                Debug.LogWarning($"[OverrideValuesOnBuild] {ov.name}: skipped because component type is unknown: {OverrideTargets.TypeReferenceOf(ov)}");
+                return;
+            }
+            var overrideValues = ResolveObjects(ctx.AvatarRootTransform, ov);
+            foreach (var target in targets)
+            {
+                var components = OverrideTargets.ComponentsOf(ctx.AvatarRootTransform, target).Where(c => c.GetType() == type).ToArray();
+                if (components.Length == 0)
+                {
+                    Debug.LogWarning($"[OverrideValuesOnBuild] {ov.name}: skipped because no {type.Name} found: {OverrideTargets.Describe(target)}");
+                }
+                foreach (var component in components)
+                {
+                    Apply(component, overrideValues);
+                    if (OverrideTargets.IsGameObject(target))
+                    {
+                        foreach (var applied in appliedByComponent.Where(a => a.component == component))
+                        {
+                            Apply(component, applied.overrideValues);
+                        }
+                    }
+                    else
+                    {
+                        appliedByComponent.Add((component, overrideValues));
+                    }
+                }
+            }
+        }
+
+        static List<OverrideValue> ResolveObjects(Transform avatarRoot, OverrideValuesOnBuild ov)
+        {
+            var overrideValues = new List<OverrideValue>();
             foreach (var overrideValue in ov.overrideValues)
             {
-                var property = so.FindProperty(overrideValue.propertyPath);
-                if (property == null) continue;
-                if (overrideValue.propertyType == (int)SerializedPropertyType.ObjectReference && string.IsNullOrEmpty(overrideValue.value))
+                if (IsObjectReference(overrideValue))
                 {
-                    var value = AvatarPathReferenceResolver.Resolve(ctx.AvatarRootTransform, overrideValue.target, overrideValue.targetReference);
-                    if (value == null && overrideValue.targetReference.IsRecorded)
+                    overrideValue.target = AvatarPathReferenceResolver.Resolve(avatarRoot, overrideValue.target, overrideValue.targetReference);
+                    if (overrideValue.target == null && overrideValue.targetReference.IsRecorded)
                     {
                         Debug.LogWarning($"[OverrideValuesOnBuild] {ov.name}: skipped {overrideValue.propertyPath} because object not found: {overrideValue.targetReference}");
                         continue;
                     }
-                    property.objectReferenceValue = value;
+                }
+                overrideValues.Add(overrideValue);
+            }
+            return overrideValues;
+        }
+
+        static void Apply(Component component, List<OverrideValue> overrideValues)
+        {
+            var so = new SerializedObject(component);
+            foreach (var overrideValue in overrideValues)
+            {
+                var property = so.FindProperty(overrideValue.propertyPath);
+                if (property == null) continue;
+                if (IsObjectReference(overrideValue))
+                {
+                    property.objectReferenceValue = overrideValue.target;
                 }
                 else
                 {
@@ -104,6 +149,11 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 }
             }
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static bool IsObjectReference(OverrideValue overrideValue)
+        {
+            return overrideValue.propertyType == (int)SerializedPropertyType.ObjectReference && string.IsNullOrEmpty(overrideValue.value);
         }
 
 #if HAS_VQT
