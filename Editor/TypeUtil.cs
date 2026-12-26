@@ -31,6 +31,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
                 }
             }
 
+            TypeCache[typeName] = null;
             return null;
         }
 

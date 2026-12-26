@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using nadena.dev.ndmf.runtime;
@@ -9,8 +10,7 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
         /// <summary>
         /// パスから解決した対象も表示するObjectField。
         /// </summary>
-        /// <returns>表示中の対象</returns>
-        public static Object ObjectField(Rect rect, SerializedProperty directProperty, SerializedProperty referenceProperty, System.Type type)
+        public static void ObjectField(Rect rect, SerializedProperty directProperty, SerializedProperty referenceProperty, System.Type type)
         {
             var owner = (Component)directProperty.serializedObject.targetObject;
             var reference = (AvatarPathReference)referenceProperty.boxedValue;
@@ -20,7 +20,8 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             var label = EditorGUI.BeginProperty(rect, null, directProperty);
             if (value == null && reference.IsRecorded)
             {
-                label = new GUIContent($"{label.text} (Unresolved)", $"Not found: {reference}");
+                var name = reference.path == "" ? "Avatar Root" : reference.path.Split('/').Last();
+                label = new GUIContent($"{label.text} (Unresolved: {name})", $"Not found: {reference}");
             }
             EditorGUI.BeginChangeCheck();
             value = EditorGUI.ObjectField(rect, label, value, type, allowSceneObjects: !EditorUtility.IsPersistent(owner));
@@ -30,7 +31,6 @@ namespace Narazaka.VRChat.OverrideValuesOnBuild.Editor
             }
             EditorGUI.EndProperty();
             EditorGUI.EndProperty();
-            return value;
         }
 
         /// <summary>
